@@ -1,0 +1,6 @@
+node_modules/
+dist/
+.packager-tmp/
+*.log
+smoke-result*.json
+.DS_Store

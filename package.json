@@ -1,0 +1,16 @@
+{
+  "name": "student-checkin-electron",
+  "version": "0.1.0",
+  "description": "路线 A 学生签到 Electron 原型：本机 127.0.0.1 静态服务 + Electron 自绘蓝牙设备选择器 + checkin-ble-core",
+  "main": "main.js",
+  "private": true,
+  "scripts": {
+    "start": "electron .",
+    "smoke": "electron . --smoke",
+    "package": "node node_modules/@electron/packager/bin/electron-packager.mjs . student-checkin --platform=win32 --arch=x64 --out=dist --overwrite --tmpdir=.packager-tmp --ignore=\"^/(dist|node_modules|\\.git|\\.packager-tmp)\""
+  },
+  "devDependencies": {
+    "@electron/packager": "^20.3.1",
+    "electron": "^45.8.2"
+  }
+}
