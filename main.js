@@ -14,6 +14,7 @@ const { app, BrowserWindow, ipcMain, session } = require('electron');
 const fs = require('fs');
 const http = require('http');
 const path = require('path');
+const { createBluetoothChooser } = require('./chooser');
 
 const RENDERER_DIR = path.join(__dirname, 'renderer');
 const VENDOR_CORE = path.join(RENDERER_DIR, 'vendor', 'checkin-ble-core.js');
@@ -30,7 +31,7 @@ const smokeOutArg = process.argv.find((a) => a.startsWith('--smoke-out='));
 const SMOKE_OUT = smokeOutArg ? smokeOutArg.slice('--smoke-out='.length) : '';
 
 let mainWindow = null;
-let chooser = null;
+let bluetoothChooser = null;
 
 function buildBluetoothBundle() {
   return fs.readFileSync(VENDOR_CORE, 'utf8') + '\n;\n' + fs.readFileSync(SHIM_FILE, 'utf8');
@@ -90,54 +91,22 @@ function sendToWindow(channel, payload) {
   }
 }
 
-function finishChooser(deviceId) {
-  if (!chooser) {
-    return;
-  }
-  const current = chooser;
-  chooser = null;
-  clearTimeout(current.timer);
-  try {
-    current.callback(deviceId || '');
-  } catch (e) {
-    /* 渲染进程已取消请求时忽略 */
-  }
-  sendToWindow('ble:choose-done');
-}
-
 function attachBluetoothChooser(wc) {
   /* Electron 45 起该事件在 webContents 上（旧文档在 session 上）；Chromium 只负责扫描并按过滤器上报设备，
-     选择器由宿主绘制（Electron 不弹原生选择框） */
+     选择器由宿主绘制（Electron 不弹原生选择框）。
+     注意：一次 requestDevice 期间事件会随扫描结果多次触发且每次 callback 都是新包装，
+     必须复用同一会话并只调用最新 callback，不能在重复触发时取消旧 callback（否则 requestDevice 会立即报已取消）。 */
+  bluetoothChooser = createBluetoothChooser({
+    timeoutMs: 30000,
+    onDevices: (devices) => sendToWindow('ble:choose', { devices }),
+    onDone: () => sendToWindow('ble:choose-done')
+  });
   wc.on('select-bluetooth-device', (event, deviceList, callback) => {
-    event.preventDefault();
-    if (chooser && chooser.callback !== callback) {
-      /* 上一次请求被新请求替换，先取消旧的 */
-      clearTimeout(chooser.timer);
-      try {
-        chooser.callback('');
-      } catch (e) {
-        /* 忽略 */
-      }
-      chooser = null;
-    }
-    if (!chooser) {
-      chooser = { callback, devices: new Map(), timer: null };
-    }
-    (deviceList || []).forEach((device) => {
-      if (device && device.deviceId) {
-        chooser.devices.set(device.deviceId, {
-          deviceId: device.deviceId,
-          deviceName: device.deviceName || '未命名设备'
-        });
-      }
-    });
-    sendToWindow('ble:choose', { devices: Array.from(chooser.devices.values()) });
-    clearTimeout(chooser.timer);
-    chooser.timer = setTimeout(() => finishChooser(''), 30000);
+    bluetoothChooser.handle(event, deviceList, callback);
   });
 
-  ipcMain.on('ble:select', (event, deviceId) => finishChooser(typeof deviceId === 'string' ? deviceId : ''));
-  ipcMain.on('ble:cancel', () => finishChooser(''));
+  ipcMain.on('ble:select', (event, deviceId) => bluetoothChooser.finish(typeof deviceId === 'string' ? deviceId : ''));
+  ipcMain.on('ble:cancel', () => bluetoothChooser.cancel());
 }
 
 /* ==================== 窗口与自检 ==================== */
@@ -157,7 +126,9 @@ function createWindow(port) {
   attachBluetoothChooser(mainWindow.webContents);
   mainWindow.loadURL('http://127.0.0.1:' + port + '/');
   mainWindow.on('closed', () => {
-    finishChooser('');
+    if (bluetoothChooser) {
+      bluetoothChooser.cancel();
+    }
     mainWindow = null;
   });
 }

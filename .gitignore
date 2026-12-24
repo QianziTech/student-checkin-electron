@@ -4,3 +4,4 @@ dist/
 *.log
 smoke-result*.json
 .DS_Store
+dist-fixed/

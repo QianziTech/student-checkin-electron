@@ -7,7 +7,8 @@
   "scripts": {
     "start": "electron .",
     "smoke": "electron . --smoke",
-    "package": "node node_modules/@electron/packager/bin/electron-packager.mjs . student-checkin --platform=win32 --arch=x64 --out=dist --overwrite --tmpdir=.packager-tmp --ignore=\"^/(dist|node_modules|\\.git|\\.packager-tmp)\""
+    "test": "node --test test/chooser.test.js",
+    "package": "node node_modules/@electron/packager/bin/electron-packager.mjs . student-checkin --platform=win32 --arch=x64 --out=dist --overwrite --tmpdir=.packager-tmp --ignore=\"^/(dist|dist-fixed|node_modules|\\.git|\\.packager-tmp)\""
   },
   "devDependencies": {
     "@electron/packager": "^20.3.1",
